@@ -1,0 +1,291 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "1. Check setup",
+            "detail": "Check the compiler, debugger, OpenCV and Qt, then build and run a test program",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "check",
+                "-Toolchain",
+                "${config:opencv.toolchain}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "2. New program",
+            "detail": "Create src/<name>.cpp from the template and open it",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "new",
+                "-Toolchain",
+                "${config:opencv.toolchain}",
+                "-Name",
+                "${input:programName}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "3. Build open file (debug)",
+            "detail": "Build the open src/ file into build/debug/",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "build",
+                "-Toolchain",
+                "${config:opencv.toolchain}",
+                "-Source",
+                "${file}",
+                "-Mode",
+                "Debug"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "4. Build open file (release)",
+            "detail": "Build the open src/ file, optimized, into build/release/",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "build",
+                "-Toolchain",
+                "${config:opencv.toolchain}",
+                "-Source",
+                "${file}",
+                "-Mode",
+                "Release"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
+            "group": "build"
+        },
+        {
+            "label": "5. Run open file",
+            "detail": "Build the open src/ file, then run it without the debugger",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "run",
+                "-Toolchain",
+                "${config:opencv.toolchain}",
+                "-Source",
+                "${file}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "6. Build all programs",
+            "detail": "Build every .cpp file in src/ into build/debug/",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "build-all",
+                "-Toolchain",
+                "${config:opencv.toolchain}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
+            "group": "build"
+        },
+        {
+            "label": "7. Run tests",
+            "detail": "Build and run the tests in tests/",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "test",
+                "-Toolchain",
+                "${config:opencv.toolchain}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "8. Verify everything",
+            "detail": "Clean, then run every check that CI runs",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "verify",
+                "-Toolchain",
+                "${config:opencv.toolchain}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "9. Clean",
+            "detail": "Delete build/",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "clean",
+                "-Toolchain",
+                "${config:opencv.toolchain}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            }
+        },
+        {
+            "label": "Build tests",
+            "detail": "Build the tests without running them",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/dev.ps1",
+                "build-tests",
+                "-Toolchain",
+                "${config:opencv.toolchain}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
+            "hide": true
+        }
+    ],
+    "inputs": [
+        {
+            "id": "programName",
+            "type": "promptString",
+            "description": "Program name, without .cpp"
+        }
+    ]
+}
