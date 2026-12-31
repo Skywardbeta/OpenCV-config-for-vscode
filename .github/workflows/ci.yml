@@ -1,0 +1,27 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gdb
+            mingw-w64-ucrt-x86_64-opencv
+            mingw-w64-ucrt-x86_64-qt6-5compat
+      - name: Verify
+        shell: powershell
+        run: |
+          ./scripts/dev.ps1 verify -Toolchain "${{ steps.msys2.outputs.msys2-location }}/ucrt64"
+          exit $LASTEXITCODE
