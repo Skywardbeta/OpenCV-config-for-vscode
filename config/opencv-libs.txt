@@ -1,0 +1,6 @@
+-lopencv_highgui
+-lopencv_videoio
+-lopencv_imgcodecs
+-lopencv_geometry
+-lopencv_imgproc
+-lopencv_core
