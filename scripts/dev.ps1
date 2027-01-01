@@ -11,10 +11,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vscode-settings.ps1')
 $root = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..'))
 Set-Location -LiteralPath $root
 [Environment]::CurrentDirectory = $root
 $defaultToolchain = 'C:/msys64/ucrt64'
+$modules = @(Get-Content -LiteralPath 'config/opencv-libs.txt' | Where-Object { $_.Trim() } |
+        ForEach-Object { $_.Trim() -replace '^-lopencv_', '' })
 $testProgram = 'build/tests/test_cvi.exe'
 $sampleImage = 'assets/sample.jpg'
 $packageList = 'mingw-w64-ucrt-x86_64-{gcc,gdb,opencv,qt6-5compat}'
@@ -48,21 +51,39 @@ function ConvertTo-ToolchainPath([string]$Path) {
     try { [IO.Path]::GetFullPath($Path.Trim('"')).TrimEnd('\', '/').Replace('\', '/') } catch { $null }
 }
 
-function Get-ToolchainProblem([string]$Path) {
-    if (-not [IO.Directory]::Exists($Path)) { return 'does not exist' }
-    if (-not [IO.File]::Exists("$Path/bin/g++.exe")) { return 'has no g++' }
-    if (-not [IO.Directory]::Exists("$Path/include/opencv5/opencv2")) {
-        if ([IO.Directory]::Exists("$Path/include/opencv4")) { return 'has OpenCV 4, but this project needs OpenCV 5' }
-        return 'has g++ but no OpenCV 5'
+function Test-ToolchainParts([string]$Path) {
+    if (-not [IO.Directory]::Exists($Path)) { return [pscustomobject]@{ Problem = 'does not exist'; Packages = @() } }
+    $hasCompiler = [IO.File]::Exists("$Path/bin/g++.exe")
+    $hasOpenCV = [IO.Directory]::Exists("$Path/include/opencv5/opencv2")
+    $missing = [Collections.Generic.List[string]]::new()
+    $packages = [Collections.Generic.List[string]]::new()
+    if (-not $hasCompiler) { $missing.Add('g++'); $packages.Add('gcc') }
+    if (-not [IO.File]::Exists("$Path/bin/gdb.exe")) { $missing.Add('gdb'); $packages.Add('gdb') }
+    $dlls = if ([IO.Directory]::Exists("$Path/bin")) { [IO.Directory]::GetFiles("$Path/bin", 'libopencv_*.dll') } else { @() }
+    foreach ($module in $modules) {
+        $complete = [IO.File]::Exists("$Path/include/opencv5/opencv2/$module.hpp") -and
+            [IO.File]::Exists("$Path/lib/libopencv_$module.dll.a") -and
+            ($dlls | Where-Object { [IO.Path]::GetFileName($_) -like "libopencv_$module-*.dll" })
+        if (-not $complete) { $missing.Add("opencv_$module"); $packages.Add('opencv') }
     }
-    if (-not [IO.File]::Exists("$Path/lib/libopencv_core.dll.a")) { return 'has OpenCV 5 headers but no libraries' }
-    $null
+    if (-not [IO.File]::Exists("$Path/bin/Qt6Core5Compat.dll")) { $missing.Add('Qt6Core5Compat.dll'); $packages.Add('qt6-5compat') }
+
+    $problem = if (-not $missing.Count) {
+        $null
+    } elseif (-not $hasOpenCV -and [IO.Directory]::Exists("$Path/include/opencv4")) {
+        'has OpenCV 4, but this project needs OpenCV 5'
+    } elseif ($hasCompiler -and -not $hasOpenCV) {
+        'has g++ but no OpenCV 5'
+    } elseif (-not $hasCompiler -and -not $hasOpenCV) {
+        'has no g++ or OpenCV 5'
+    } else {
+        "is missing $(@($missing | Select-Object -Unique) -join ', ')"
+    }
+    [pscustomobject]@{ Problem = $problem; Packages = @($packages | Select-Object -Unique) }
 }
 
 function Get-SettingToolchain {
-    $file = Get-FullPath '.vscode/settings.json'
-    if (-not [IO.File]::Exists($file)) { return $null }
-    try { ConvertTo-ToolchainPath ([IO.File]::ReadAllText($file) | ConvertFrom-Json).'opencv.toolchain' } catch { $null }
+    ConvertTo-ToolchainPath (Get-VSCodeSetting (Get-FullPath '.vscode/settings.json') 'opencv.toolchain')
 }
 
 function Find-Toolchain([string]$Configured, [string]$ConfiguredSource = 'opencv.toolchain setting') {
@@ -73,7 +94,8 @@ function Find-Toolchain([string]$Configured, [string]$ConfiguredSource = 'opencv
         $full = ConvertTo-ToolchainPath $Path
         if (-not $full -or $seen.ContainsKey($full.ToLower())) { return }
         $seen[$full.ToLower()] = $true
-        $candidates.Add([pscustomobject]@{ Path = $full; Source = $From; Problem = (Get-ToolchainProblem $full) })
+        $parts = Test-ToolchainParts $full
+        $candidates.Add([pscustomobject]@{ Path = $full; Source = $From; Problem = $parts.Problem; Packages = $parts.Packages })
     }
 
     & $add $Configured $ConfiguredSource
@@ -151,12 +173,12 @@ function Show-ToolchainNotice {
     Write-Host "      .vscode/settings.json to $Toolchain so the debugger uses it too." -ForegroundColor Yellow
 }
 
-function Initialize-Toolchain {
+function Initialize-Toolchain([switch]$NoWrite) {
     if (-not $Toolchain) {
         Stop-WithError "No MSYS2 UCRT64 toolchain with OpenCV 5 was found.`nRun the task '1. Check setup' to see why. $installHint"
     }
     Show-ToolchainNotice
-    Write-CompileCommands
+    if (-not $NoWrite) { Write-CompileCommands }
 }
 
 function Get-BuildKey([string[]]$Sources, [string]$BuildMode) {
@@ -336,9 +358,10 @@ function Get-VSCodeExtensions {
     $folders = @("$env:USERPROFILE/.vscode/extensions", "$env:USERPROFILE/.vscode-insiders/extensions")
     if ($env:VSCODE_EXTENSIONS) { $folders = @($env:VSCODE_EXTENSIONS) + $folders }
     foreach ($folder in $folders) {
-        if ([IO.Directory]::Exists($folder)) {
-            [IO.Directory]::GetDirectories($folder) | ForEach-Object { [IO.Path]::GetFileName($_) }
-        }
+        if (-not [IO.Directory]::Exists($folder)) { continue }
+        $removed = try { (Read-JsoncFile "$folder/.obsolete").PSObject.Properties.Name } catch { @() }
+        [IO.Directory]::GetDirectories($folder) | ForEach-Object { [IO.Path]::GetFileName($_) } |
+            Where-Object { $removed -notcontains $_ }
     }
 }
 
@@ -373,7 +396,9 @@ function Complete-Diagnostics {
     if ($script:advice.Count) { $lines += @('', 'Recommended action') + @($script:advice | ForEach-Object { "  - $_" }) }
     [void][IO.Directory]::CreateDirectory((Get-FullPath 'build'))
     [IO.File]::WriteAllText((Get-FullPath 'build/diagnostics.txt'), (Protect-Text ($lines -join "`r`n")) + "`r`n")
-    Write-Host "`nReport for GitHub issues, with personal paths removed: build/diagnostics.txt"
+    Write-Host "`nReport for GitHub issues: build/diagnostics.txt"
+    Write-Host 'Your user name, home folder and computer name are removed. Read it before posting, because'
+    Write-Host 'other folder names you chose are kept.'
 
     if (-not $script:failed) { Write-Host "`nReady: $Toolchain" -ForegroundColor Green }
     -not $script:failed
@@ -388,11 +413,12 @@ function Get-ToolchainDescription($Candidate) {
 function Test-MissingToolchain {
     $found = @($discovery.Candidates | Where-Object { $_.Problem -ne 'does not exist' })
     $msys = $found | Where-Object { [IO.File]::Exists("$($_.Path)/../usr/bin/pacman.exe") } | Select-Object -First 1
-    $other = $found | Where-Object { $_.Problem -ne 'has no g++' } | Select-Object -First 1
+    $other = $found | Where-Object { $_.Problem -ne 'has no g++ or OpenCV 5' } | Select-Object -First 1
     if ($msys) {
         $msysRoot = ConvertTo-ToolchainPath "$($msys.Path)/.."
+        $list = ($msys.Packages | ForEach-Object { "mingw-w64-ucrt-x86_64-$_" }) -join ' '
         Add-Diagnosis "MSYS2 is installed at $msysRoot, but its UCRT64 environment $($msys.Problem)."
-        Add-Advice "Open MSYS2 UCRT64 and run: pacman -Syu, then pacman -S --needed $packageList"
+        Add-Advice "Open MSYS2 UCRT64 and run: pacman -Syu, then pacman -S --needed $list"
     } elseif ($other) {
         Add-Diagnosis "Found $($other.Path), which $(Get-ToolchainDescription $other)."
         Add-Diagnosis 'This project needs MSYS2 UCRT64 with OpenCV 5. The other compiler can stay installed.'
@@ -451,46 +477,10 @@ function Test-Setup {
         return Complete-Diagnostics
     }
 
-    $packages = [Collections.Generic.List[string]]::new()
-    foreach ($tool in @(@('g++', 'gcc'), @('gdb', 'gdb'))) {
-        $exe = "$Toolchain/bin/$($tool[0]).exe"
-        if ([IO.File]::Exists($exe)) {
-            Write-Result OK "$(@(& $exe --version)[0])"
-        } else {
-            Write-Result FAIL "$($tool[0]) is missing"
-            $packages.Add($tool[1])
-        }
-    }
-
-    $found = [Collections.Generic.List[string]]::new()
-    $missingModules = [Collections.Generic.List[string]]::new()
-    foreach ($library in Get-Content -LiteralPath 'config/opencv-libs.txt' | Where-Object { $_.Trim() }) {
-        $module = $library.Trim() -replace '^-lopencv_', ''
-        $ok = [IO.File]::Exists("$Toolchain/include/opencv5/opencv2/$module.hpp") -and
-            [IO.File]::Exists("$Toolchain/lib/libopencv_$module.dll.a")
-        if ($ok) { $found.Add($module) } else { $missingModules.Add($module) }
-    }
-    if ($missingModules.Count) {
-        Write-Result FAIL "OpenCV modules missing: $($missingModules -join ', ')"
-        $packages.Add('opencv')
-    } else {
-        Write-Result OK "OpenCV headers and libraries: $($found -join ', ')"
-    }
-
-    $missingDlls = [Collections.Generic.List[string]]::new()
-    if (-not [IO.File]::Exists("$Toolchain/bin/Qt6Core5Compat.dll")) {
-        $missingDlls.Add('Qt6Core5Compat.dll')
-        $packages.Add('qt6-5compat')
-    }
-    if (-not [IO.Directory]::GetFiles("$Toolchain/bin", 'libopencv_core*.dll')) {
-        $missingDlls.Add('libopencv_core.dll')
-        $packages.Add('opencv')
-    }
-    if ($missingDlls.Count) {
-        Write-Result FAIL "Runtime DLLs missing: $($missingDlls -join ', ')"
-    } else {
-        Write-Result OK 'Runtime DLLs for OpenCV and its windows'
-    }
+    Write-Result OK "$(@(& $compiler --version)[0])"
+    Write-Result OK "$(@(& "$Toolchain/bin/gdb.exe" --version)[0])"
+    Write-Result OK "OpenCV headers, libraries and DLLs: $($modules -join ', ')"
+    Write-Result OK 'Qt runtime for OpenCV windows'
 
     Write-CompileCommands
     Write-Result OK 'IntelliSense compile commands: build/compile_commands.json'
@@ -502,13 +492,6 @@ function Test-Setup {
             Write-Result WARN "opencv.toolchain is $setting, so the debugger cannot find gdb and the DLLs"
             Add-Advice "Set opencv.toolchain in .vscode/settings.json to `"$Toolchain`", then run Developer: Reload Window."
         }
-    }
-
-    if ($packages.Count) {
-        $list = ($packages | Select-Object -Unique | ForEach-Object { "mingw-w64-ucrt-x86_64-$_" }) -join ' '
-        Add-Diagnosis "The toolchain at $Toolchain is missing packages."
-        Add-Advice "Open MSYS2 UCRT64 and run: pacman -S --needed $list"
-        return Complete-Diagnostics
     }
 
     [void][IO.Directory]::CreateDirectory((Get-FullPath 'build/check'))
@@ -548,33 +531,78 @@ function Get-ImageSize([string]$Path) {
 }
 
 function Test-ImageOutput([string]$Program, [string]$Output) {
-    & (Get-FullPath "build/release/$Program.exe") $sampleImage $Output | Out-Null
+    $printed = & (Get-FullPath "build/release/$Program.exe") $sampleImage $Output
     if ($LASTEXITCODE -ne 0) { Stop-WithError "$Program.exe failed." }
     $expected = Get-ImageSize $sampleImage
     $size = Get-ImageSize $Output
     if ($size -ne $expected) { Stop-WithError "$Output is $size, expected $expected." }
     Write-Host "OK       $Program.exe wrote $Output"
+    "$printed"
+}
+
+function New-FakeToolchain([string]$Folder, [string[]]$Files) {
+    $path = Get-FullPath "build/verify/$Folder"
+    foreach ($file in $Files) {
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$path/$file"))
+        if (-not $file.EndsWith('/')) { [IO.File]::WriteAllText("$path/$file", '') }
+    }
+    $path
+}
+
+function Test-Fallback([string]$Configured, [string]$ExpectedProblem) {
+    $result = Find-Toolchain $Configured
+    $first = $result.Candidates[0]
+    if ($first.Problem -notlike $ExpectedProblem) {
+        Stop-WithError "$Configured was reported as '$($first.Problem)', expected '$ExpectedProblem'."
+    }
+    if ($result.Selected.Path -ne $Toolchain -or $result.Selected.Source -ne 'OPENCV_TOOLCHAIN variable') {
+        Stop-WithError "Discovery chose $($result.Selected.Path) ($($result.Selected.Source)) instead of OPENCV_TOOLCHAIN."
+    }
 }
 
 function Test-Discovery {
     $saved = $env:OPENCV_TOOLCHAIN
     try {
         $env:OPENCV_TOOLCHAIN = $Toolchain
-        $other = Get-FullPath 'build/verify/other-compiler'
-        [void][IO.Directory]::CreateDirectory("$other/bin")
-        [IO.File]::WriteAllText("$other/bin/g++.exe", '')
-        $result = Find-Toolchain $other
-        if ($result.Candidates[0].Problem -ne 'has g++ but no OpenCV 5') {
-            Stop-WithError "A compiler without OpenCV was not reported: $($result.Candidates[0].Problem)"
-        }
-        if ($result.Selected.Path -ne $Toolchain) { Stop-WithError 'Discovery did not fall back to OPENCV_TOOLCHAIN.' }
-        if ((Find-Toolchain 'build/verify/missing').Selected.Path -ne $Toolchain) {
-            Stop-WithError 'Discovery did not skip a missing folder.'
-        }
+        Test-Fallback (New-FakeToolchain 'other-compiler' @('bin/g++.exe')) 'has g++ but no OpenCV 5'
+        $partial = New-FakeToolchain 'partial' @('bin/g++.exe', 'bin/gdb.exe', 'include/opencv5/opencv2/',
+            'lib/libopencv_core.dll.a', 'bin/Qt6Core5Compat.dll')
+        Test-Fallback $partial 'is missing opencv_highgui, *'
+        Test-Fallback (Get-FullPath 'build/verify/missing') 'does not exist'
     } finally {
         $env:OPENCV_TOOLCHAIN = $saved
     }
-    Write-Host 'OK       toolchain discovery skips unusable folders'
+    Write-Host 'OK       toolchain discovery skips missing and incomplete folders'
+}
+
+function Test-Settings {
+    $folder = Get-FullPath 'build/verify/settings'
+    [void][IO.Directory]::CreateDirectory($folder)
+    $cases = @(
+        @("{`n    // note`n    `"opencv.toolchain`": `"C:/old`",`n    `"a`": `"x//y`",`n}`n", '// note'),
+        @("{`n    `"[cpp]`": { `"opencv.toolchain`": `"inner`" }`n}`n", '"inner"'),
+        @('{}', ''),
+        @('', '')
+    )
+    for ($i = 0; $i -lt $cases.Count; $i++) {
+        $file = "$folder/$i.json"
+        [IO.File]::WriteAllText($file, $cases[$i][0])
+        $ok = Set-VSCodeSetting $file 'opencv.toolchain' 'D:/tools/ucrt64'
+        $text = [IO.File]::ReadAllText($file)
+        if (-not $ok -or (Get-VSCodeSetting $file 'opencv.toolchain') -ne 'D:/tools/ucrt64' -or -not $text.Contains($cases[$i][1])) {
+            Stop-WithError "Setting opencv.toolchain failed for settings case $i."
+        }
+    }
+    $missing = "$folder/new/settings.json"
+    if (-not (Set-VSCodeSetting $missing 'opencv.toolchain' 'D:/x') -or (Get-VSCodeSetting $missing 'opencv.toolchain') -ne 'D:/x') {
+        Stop-WithError 'Setting opencv.toolchain failed when settings.json was missing.'
+    }
+    $invalid = "$folder/invalid.json"
+    [IO.File]::WriteAllText($invalid, '{ "a": }')
+    if ((Set-VSCodeSetting $invalid 'opencv.toolchain' 'D:/x') -or [IO.File]::ReadAllText($invalid) -ne '{ "a": }') {
+        Stop-WithError 'An invalid settings.json was changed.'
+    }
+    Write-Host 'OK       opencv.toolchain is read and written in settings.json with comments'
 }
 
 function Invoke-Verify {
@@ -595,8 +623,10 @@ function Invoke-Verify {
     Invoke-Tests
 
     Write-Host "`nChecking the programs from the command line"
-    Test-ImageOutput 'main' 'build/verify/edges.png'
-    Test-ImageOutput 'shapes' 'build/verify/shapes.png'
+    [void](Test-ImageOutput 'main' 'build/verify/edges.png')
+    $printed = Test-ImageOutput 'shapes' 'build/verify/shapes.png'
+    if ($printed -notmatch '^6 shapes ') { Stop-WithError "shapes.exe should find 6 shapes in the sample, but printed: $printed" }
+    Write-Host 'OK       shapes.exe finds the 6 shapes in the sample'
     $copy = 'build/verify/input.jpg'
     Copy-Item -LiteralPath $sampleImage -Destination $copy
     $before = (Get-FileHash -LiteralPath $copy).Hash
@@ -614,6 +644,7 @@ function Invoke-Verify {
     if (Get-ProgramNameProblem 'my_tool-2') { Stop-WithError "Program name 'my_tool-2' was rejected." }
     Write-Host 'OK       program names are checked'
     Test-Discovery
+    Test-Settings
 
     Write-Host "`nAll checks passed" -ForegroundColor Green
 }
@@ -647,7 +678,7 @@ switch ($Action) {
         Invoke-Tests
     }
     'verify' {
-        Initialize-Toolchain
+        Initialize-Toolchain -NoWrite
         Invoke-Verify
     }
     'clean' { Remove-BuildFolder }

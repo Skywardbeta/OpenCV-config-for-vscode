@@ -25,10 +25,13 @@ jobs:
         run: |
           ./scripts/dev.ps1 verify -Toolchain "${{ steps.msys2.outputs.msys2-location }}/ucrt64"
           exit $LASTEXITCODE
-      - name: Find the toolchain through OPENCV_TOOLCHAIN
+      - name: Fall back to OPENCV_TOOLCHAIN when opencv.toolchain is wrong
         shell: powershell
         env:
           OPENCV_TOOLCHAIN: ${{ steps.msys2.outputs.msys2-location }}/ucrt64
         run: |
-          ./scripts/dev.ps1 check
-          exit $LASTEXITCODE
+          ./scripts/dev.ps1 check -Toolchain C:/no-such-toolchain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $selected = Select-String -Path build/diagnostics.txt -Pattern '^\[OK\]\s+MSYS2 UCRT64 toolchain: .* \(OPENCV_TOOLCHAIN variable\)$'
+          if (-not $selected) { Write-Host 'The toolchain was not found through OPENCV_TOOLCHAIN.'; exit 1 }
+          Write-Host $selected.Line

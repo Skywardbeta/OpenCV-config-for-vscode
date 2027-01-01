@@ -7,7 +7,7 @@ Needs OpenCV 5. Tested with OpenCV 5.1.0, GCC 16.2 and GDB 18.1 from MSYS2.
 ## Setup
 
 1. Install [VS Code](https://code.visualstudio.com/) and its [C/C++ extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools).
-2. Open this folder in VS Code. Press `Ctrl+Shift+P`, choose **Tasks: Run Task**, and run **0. Install toolchain**. It asks before each step, installs [MSYS2](https://www.msys2.org/) in `C:\msys64` with GCC, GDB, OpenCV and Qt (about 1.6 GB), then runs **1. Check setup**.
+2. Open this folder in VS Code. Press `Ctrl+Shift+P`, choose **Tasks: Run Task**, and run **0. Install toolchain**. It asks before each step, installs [MSYS2](https://www.msys2.org/) in `C:\msys64` from the official installer, checked against a pinned SHA-256 and signer, with GCC, GDB, OpenCV and Qt (about 1.6 GB), then runs **1. Check setup**.
 3. Run **Developer: Reload Window**, then open a file in `src/` and press **F5**.
 
 <details>
@@ -28,11 +28,11 @@ Needs OpenCV 5. Tested with OpenCV 5.1.0, GCC 16.2 and GDB 18.1 from MSYS2.
 
 ### When something is wrong
 
-**1. Check setup** lists each part as `[OK]`, `[FOUND]`, `[WARN]` or `[FAIL]`, explains the cause, and says what to run. It also saves `build/diagnostics.txt`, with your user name and home folder removed, to attach to a GitHub issue.
+**1. Check setup** lists each part as `[OK]`, `[FOUND]`, `[WARN]` or `[FAIL]`, explains the cause, and says what to run. It also saves `build/diagnostics.txt` to attach to a GitHub issue. Your user name, home folder and computer name are removed; read it before posting, because other folder names are kept.
 
-The scripts find the toolchain by themselves. They try `opencv.toolchain`, the `OPENCV_TOOLCHAIN` variable, `C:\msys64`, the MSYS2 installer's record, Scoop, Chocolatey and `PATH`, and use the first that has OpenCV 5. Another compiler, such as a separate MinGW, can stay installed. The debugger reads only `opencv.toolchain`, so Check setup tells you if that setting needs changing.
+The scripts find the toolchain by themselves. They try `opencv.toolchain`, the `OPENCV_TOOLCHAIN` variable, `C:\msys64`, the MSYS2 installer's record, Scoop, Chocolatey and `PATH`, and use the first complete one: g++, gdb, and the headers, libraries and DLLs for every module in `config/opencv-libs.txt` and Qt. Another compiler, such as a separate MinGW, can stay installed. The debugger reads only `opencv.toolchain`, so Check setup tells you if that setting needs changing.
 
-Autocomplete and red underlines come from `build/compile_commands.json`. Check setup and every build write it, with the same flags the build uses.
+Autocomplete and red underlines come from `build/compile_commands.json`. Check setup and every build write it with the compiler and debug flags the build uses, leaving out `-Werror`.
 
 ## Run the demos
 
