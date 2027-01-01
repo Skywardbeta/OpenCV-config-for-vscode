@@ -7,21 +7,32 @@ Needs OpenCV 5. Tested with OpenCV 5.1.0, GCC 16.2 and GDB 18.1 from MSYS2.
 ## Setup
 
 1. Install [VS Code](https://code.visualstudio.com/) and its [C/C++ extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools).
-2. Install [MSYS2](https://www.msys2.org/) in the default folder, `C:\msys64`.
-3. Open **MSYS2 UCRT64** from the Start menu and update it. If the window closes, reopen it and run this again:
+2. Open this folder in VS Code. Press `Ctrl+Shift+P`, choose **Tasks: Run Task**, and run **0. Install toolchain**. It asks before each step, installs [MSYS2](https://www.msys2.org/) in `C:\msys64` with GCC, GDB, OpenCV and Qt (about 1.6 GB), then runs **1. Check setup**.
+3. Run **Developer: Reload Window**, then open a file in `src/` and press **F5**.
 
-   ```bash
-   pacman -Syu
-   ```
+<details>
+<summary>Install by hand instead</summary>
 
-4. Install the compiler, debugger, OpenCV, and the Qt package that OpenCV windows need:
+1. Install MSYS2 in `C:\msys64`.
+2. Open **MSYS2 UCRT64** from the Start menu and run `pacman -Syu`. If the window closes, reopen it and run it again.
+3. Run:
 
    ```bash
    pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,gdb,opencv,qt6-5compat}
    ```
 
-5. Open this folder in VS Code. If MSYS2 is not in `C:\msys64`, change `opencv.toolchain` in `.vscode/settings.json`. That is the only path to edit.
-6. Run the task **1. Check setup**. It builds and runs a small OpenCV program, and if anything is missing, it prints the command to install it.
+4. If MSYS2 is not in `C:\msys64`, set `opencv.toolchain` in `.vscode/settings.json` to its `ucrt64` folder.
+5. Run the task **1. Check setup**.
+
+</details>
+
+### When something is wrong
+
+**1. Check setup** lists each part as `[OK]`, `[FOUND]`, `[WARN]` or `[FAIL]`, explains the cause, and says what to run. It also saves `build/diagnostics.txt`, with your user name and home folder removed, to attach to a GitHub issue.
+
+The scripts find the toolchain by themselves. They try `opencv.toolchain`, the `OPENCV_TOOLCHAIN` variable, `C:\msys64`, the MSYS2 installer's record, Scoop, Chocolatey and `PATH`, and use the first that has OpenCV 5. Another compiler, such as a separate MinGW, can stay installed. The debugger reads only `opencv.toolchain`, so Check setup tells you if that setting needs changing.
+
+Autocomplete and red underlines come from `build/compile_commands.json`. Check setup and every build write it, with the same flags the build uses.
 
 ## Run the demos
 
@@ -51,7 +62,8 @@ Press `Ctrl+Shift+P`, choose **Tasks: Run Task**, and pick one:
 
 | Task | Does |
 | --- | --- |
-| **1. Check setup** | Checks the tools and OpenCV, then builds and runs a test program |
+| **0. Install toolchain** | Installs or updates MSYS2 and the packages, asking first |
+| **1. Check setup** | Finds the toolchain, checks each part, and says what to fix |
 | **2. New program** | Creates `src/<name>.cpp` from the template and opens it |
 | **3. Build open file (debug)** | Builds into `build/debug/`; also `Ctrl+Shift+B` |
 | **4. Build open file (release)** | Builds an optimized program into `build/release/` |
@@ -98,6 +110,8 @@ To add a module, create `include/cvi/<name>.hpp`, include it in `cv_interface.hp
 | --- | --- |
 | `.vscode/` | Tasks, debugger, autocomplete and the toolchain path |
 | `scripts/dev.ps1` | Every build, test and check; the tasks and CI call it |
+| `scripts/setup.ps1` | Installs the toolchain; run only by **0. Install toolchain** |
+| `assets/sample.jpg` | Sample image for the demos |
 | `config/opencv-libs.txt` | OpenCV libraries to link |
 | `include/`, `src/`, `tests/` | Modules, programs and tests |
 | `templates/` | Starting point for new programs |
@@ -108,7 +122,12 @@ To add a module, create `include/cvi/<name>.hpp`, include it in `cv_interface.hp
 | Problem | Fix |
 | --- | --- |
 | Anything fails to build or start | Run **1. Check setup** first. |
+| Red underlines under `#include <opencv2/...>` | Run **1. Check setup**, then **C/C++: Reset IntelliSense Database**. |
 | `undefined reference to cv::...` | Add the module, such as `-lopencv_dnn`, to the top of `config/opencv-libs.txt`. |
 | `Cannot read image` | Paths are relative to the project folder, not to `src/`. |
 | `Only .cpp files in src/ can be built` | Switch to the program's tab before pressing F5. |
 | A "C/C++ Runner" entry appears in `launch.json`, or `.vscode/` files change by themselves | The C/C++ Runner extension rewrites them. Disable it for this workspace, review `git diff .vscode`, and undo only its changes. |
+
+## License
+
+MIT. `assets/sample.jpg` was drawn with OpenCV for this project and uses the same license.
