@@ -2,8 +2,30 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "0. Install toolchain",
+            "detail": "Install or update MSYS2, GCC, GDB, OpenCV and Qt, asking before each step",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/scripts/setup.ps1"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "clear": true,
+                "focus": true,
+                "showReuseMessage": false
+            }
+        },
+        {
             "label": "1. Check setup",
-            "detail": "Check the compiler, debugger, OpenCV and Qt, then build and run a test program",
+            "detail": "Find the toolchain, check every part, build a test program, and say what to fix",
             "type": "process",
             "command": "powershell.exe",
             "args": [

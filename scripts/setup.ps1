@@ -1,0 +1,89 @@
+param(
+    [string]$MsysRoot = 'C:/msys64',
+    [switch]$Yes
+)
+
+$ErrorActionPreference = 'Stop'
+$root = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..'))
+$MsysRoot = [IO.Path]::GetFullPath($MsysRoot).TrimEnd('\', '/').Replace('\', '/')
+$toolchain = "$MsysRoot/ucrt64"
+$bash = "$MsysRoot/usr/bin/bash.exe"
+$installerUrl = 'https://github.com/msys2/msys2-installer/releases/latest/download/msys2-x86_64-latest.exe'
+$packages = @('gcc', 'gdb', 'opencv', 'qt6-5compat') | ForEach-Object { "mingw-w64-ucrt-x86_64-$_" }
+
+function Stop-WithError([string]$Message) {
+    Write-Host "Error: $Message" -ForegroundColor Red
+    exit 1
+}
+
+function Confirm-Step([string]$Question) {
+    if ($Yes) { return $true }
+    (Read-Host "$Question [y/N]") -match '^(y|yes)$'
+}
+
+function Invoke-Pacman([string]$Arguments) {
+    $env:MSYSTEM = 'UCRT64'
+    $env:CHERE_INVOKING = '1'
+    & $bash -lc "pacman $Arguments" | Out-Host
+    $LASTEXITCODE
+}
+
+function Install-Msys2 {
+    $installer = Join-Path ([IO.Path]::GetTempPath()) 'msys2-x86_64-latest.exe'
+    Write-Host "Downloading $installerUrl"
+    & curl.exe -fL --retry 3 -o $installer $installerUrl
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'The download failed. Check the internet connection and try again.' }
+    $signature = Get-AuthenticodeSignature -FilePath $installer
+    if ($signature.Status -ne 'Valid') {
+        Remove-Item -LiteralPath $installer
+        Stop-WithError "The installer's signature is $($signature.Status), so it was deleted without running."
+    }
+    Write-Host "Signed by $($signature.SignerCertificate.Subject)"
+    Write-Host "Installing MSYS2 into $MsysRoot"
+    & $installer in --confirm-command --accept-messages --root $MsysRoot | Out-Host
+    $code = $LASTEXITCODE
+    Remove-Item -LiteralPath $installer
+    if ($code -ne 0 -or -not [IO.File]::Exists($bash)) { Stop-WithError "The MSYS2 installer failed with exit code $code." }
+}
+
+function Set-ToolchainSetting {
+    $file = Join-Path $root '.vscode/settings.json'
+    $text = [IO.File]::ReadAllText($file)
+    $current = ($text | ConvertFrom-Json).'opencv.toolchain'
+    if ($current -eq $toolchain) { return }
+    if (-not (Confirm-Step "Set opencv.toolchain in .vscode/settings.json from $current to $toolchain?")) {
+        Write-Host "Skipped. Builds still find $toolchain, but the debugger needs that setting."
+        return
+    }
+    $pattern = '("opencv\.toolchain"\s*:\s*)"[^"]*"'
+    [IO.File]::WriteAllText($file, [regex]::Replace($text, $pattern, "`$1`"$toolchain`""))
+    Write-Host 'Updated .vscode/settings.json. Run Developer: Reload Window in VS Code.'
+}
+
+Write-Host 'This sets up what the project needs:'
+Write-Host "  - MSYS2 in $MsysRoot, if it is not there yet (about 100 MB)"
+Write-Host "  - $($packages -join ', ') (about 1.5 GB)"
+Write-Host "Nothing changes until you answer yes.`n"
+
+if (-not [IO.File]::Exists($bash)) {
+    if (-not (Confirm-Step "MSYS2 is not in $MsysRoot. Download the official installer and install it there?")) {
+        Write-Host 'Nothing was changed.'
+        exit 1
+    }
+    Install-Msys2
+} else {
+    Write-Host "MSYS2 is already in $MsysRoot"
+}
+
+if (Confirm-Step 'Update MSYS2 and install or update the packages?') {
+    [void](Invoke-Pacman '-Syu --noconfirm')
+    if ((Invoke-Pacman '-Syu --noconfirm') -ne 0) { Stop-WithError 'pacman -Syu failed. Open MSYS2 UCRT64 and run it there to see why.' }
+    if ((Invoke-Pacman "-S --needed --noconfirm $($packages -join ' ')") -ne 0) {
+        Stop-WithError 'Installing the packages failed. Open MSYS2 UCRT64 and run: pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,gdb,opencv,qt6-5compat}'
+    }
+}
+
+Set-ToolchainSetting
+Write-Host ''
+& (Join-Path $PSScriptRoot 'dev.ps1') check -Toolchain $toolchain
+exit $LASTEXITCODE
