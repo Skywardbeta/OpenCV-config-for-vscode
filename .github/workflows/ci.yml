@@ -25,3 +25,10 @@ jobs:
         run: |
           ./scripts/dev.ps1 verify -Toolchain "${{ steps.msys2.outputs.msys2-location }}/ucrt64"
           exit $LASTEXITCODE
+      - name: Find the toolchain through OPENCV_TOOLCHAIN
+        shell: powershell
+        env:
+          OPENCV_TOOLCHAIN: ${{ steps.msys2.outputs.msys2-location }}/ucrt64
+        run: |
+          ./scripts/dev.ps1 check
+          exit $LASTEXITCODE

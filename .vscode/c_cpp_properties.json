@@ -3,6 +3,7 @@
     "configurations": [
         {
             "name": "OpenCV (MSYS2 UCRT64)",
+            "compileCommands": "${workspaceFolder}/build/compile_commands.json",
             "compilerPath": "${config:opencv.toolchain}/bin/g++.exe",
             "includePath": [
                 "${workspaceFolder}/include",
