@@ -4,7 +4,7 @@
 
 int main(int argc, char** argv) {
     try {
-        const std::string input = argc > 1 ? argv[1] : "assets/lenna.jpg";
+        const std::string input = argc > 1 ? argv[1] : "assets/sample.jpg";
         if (argc > 2) cvi::requireDifferentFiles(input, argv[2]);
         cv::Mat image = cvi::load(input);
 

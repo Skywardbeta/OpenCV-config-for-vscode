@@ -17,6 +17,7 @@ Set-Location -LiteralPath $root
 $env:PATH = "$Toolchain/bin;$env:PATH"
 $compiler = "$Toolchain/bin/g++.exe"
 $testProgram = 'build/tests/test_cvi.exe'
+$sampleImage = 'assets/sample.jpg'
 
 function Stop-WithError([string]$Message) {
     Write-Host "Error: $Message" -ForegroundColor Red
@@ -262,13 +263,18 @@ function Test-Setup {
     Write-Host "`nReady: $Toolchain" -ForegroundColor Green
 }
 
-function Test-ImageOutput([string]$Program, [string]$Output) {
-    & (Get-FullPath "build/release/$Program.exe") assets/lenna.jpg $Output | Out-Null
-    if ($LASTEXITCODE -ne 0) { Stop-WithError "$Program.exe failed." }
+function Get-ImageSize([string]$Path) {
     Add-Type -AssemblyName System.Drawing
-    $image = [Drawing.Image]::FromFile((Get-FullPath $Output))
-    try { $size = "$($image.Width)x$($image.Height)" } finally { $image.Dispose() }
-    if ($size -ne '316x316') { Stop-WithError "$Output is $size, expected 316x316." }
+    $image = [Drawing.Image]::FromFile((Get-FullPath $Path))
+    try { "$($image.Width)x$($image.Height)" } finally { $image.Dispose() }
+}
+
+function Test-ImageOutput([string]$Program, [string]$Output) {
+    & (Get-FullPath "build/release/$Program.exe") $sampleImage $Output | Out-Null
+    if ($LASTEXITCODE -ne 0) { Stop-WithError "$Program.exe failed." }
+    $expected = Get-ImageSize $sampleImage
+    $size = Get-ImageSize $Output
+    if ($size -ne $expected) { Stop-WithError "$Output is $size, expected $expected." }
     Write-Host "OK       $Program.exe wrote $Output"
 }
 
@@ -293,7 +299,7 @@ function Invoke-Verify {
     Test-ImageOutput 'main' 'build/verify/edges.png'
     Test-ImageOutput 'shapes' 'build/verify/shapes.png'
     $copy = 'build/verify/input.jpg'
-    Copy-Item -LiteralPath 'assets/lenna.jpg' -Destination $copy
+    Copy-Item -LiteralPath $sampleImage -Destination $copy
     $before = (Get-FileHash -LiteralPath $copy).Hash
     Write-Host 'Expecting an overwrite error:'
     & (Get-FullPath 'build/release/main.exe') $copy $copy

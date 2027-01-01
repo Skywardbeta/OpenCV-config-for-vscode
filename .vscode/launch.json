@@ -107,7 +107,7 @@
             "id": "imagePath",
             "type": "promptString",
             "description": "Image path, for main and shapes",
-            "default": "assets/lenna.jpg"
+            "default": "assets/sample.jpg"
         },
         {
             "id": "videoSource",

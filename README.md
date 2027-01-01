@@ -38,8 +38,8 @@ To pass your own input, choose **Debug open file with an image** or **Debug open
 The image programs can also save the result without opening a window. They refuse to overwrite the input:
 
 ```powershell
-./build/debug/main.exe assets/lenna.jpg build/edges.png
-./build/debug/shapes.exe assets/lenna.jpg build/shapes.png
+./build/debug/main.exe assets/sample.jpg build/edges.png
+./build/debug/shapes.exe assets/sample.jpg build/shapes.png
 ./build/debug/webcam.exe path/to/video.mp4
 ```
 
@@ -82,7 +82,7 @@ Each `.cpp` file in `src/` is its own program. Only files in `src/` can be built
 #include "cv_interface.hpp"
 
 int main() {
-    cv::Mat image = cvi::load("assets/lenna.jpg");
+    cv::Mat image = cvi::load("assets/sample.jpg");
     cvi::drawShapes(image, cvi::findShapes(cvi::binarize(image)));
     cvi::save("build/shapes.png", image);
 }

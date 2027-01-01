@@ -4,7 +4,7 @@
 
 int main(int argc, char** argv) {
     try {
-        const cv::Mat image = cvi::load(argc > 1 ? argv[1] : "assets/lenna.jpg");
+        const cv::Mat image = cvi::load(argc > 1 ? argv[1] : "assets/sample.jpg");
 
         cvi::Window window("My program (press any key to quit)");
         window.show(image);
