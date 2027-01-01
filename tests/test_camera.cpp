@@ -40,3 +40,10 @@ TEST("Camera reports a video without frames") {
     const std::string path = writeVideo("empty.avi", 0);
     CHECK_THROWS(std::runtime_error, cvi::Camera camera(path); cv::Mat frame; camera.read(frame));
 }
+
+TEST("Camera hides the user name and password of a stream address") {
+    CHECK(cvi::detail::hideCredentials("rtsp://user:secret@192.168.1.5/live") ==
+          "rtsp://***@192.168.1.5/live");
+    CHECK(cvi::detail::hideCredentials("rtsp://192.168.1.5/live@2") == "rtsp://192.168.1.5/live@2");
+    CHECK(cvi::detail::hideCredentials("videos/me@home.mp4") == "videos/me@home.mp4");
+}

@@ -69,6 +69,7 @@ function Set-ToolchainSetting {
     }
     if (Set-VSCodeSetting $settingsFile 'opencv.toolchain' $toolchain) {
         Write-Host 'Updated .vscode/settings.json. Run Developer: Reload Window in VS Code.'
+        Write-Host 'This path is only for this PC, so leave the change out of commits.'
     } else {
         Write-Host ".vscode/settings.json could not be read, so it was left unchanged. $manual" -ForegroundColor Yellow
     }

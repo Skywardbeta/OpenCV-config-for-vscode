@@ -372,7 +372,40 @@ function Protect-Text([string]$Text) {
             $Text = [regex]::Replace($Text, [regex]::Escape($form), $pair[1], 'IgnoreCase')
         }
     }
-    $Text
+    $shorten = [Text.RegularExpressions.MatchEvaluator] {
+        param($Match)
+        $path = $Match.Value.Replace('\', '/')
+        if ($path -match '^(C:/msys64|C:/tools/msys64|~/scoop/apps/msys2)(/|$)') { return $path }
+        "<folder>/$(@($path.Split('/') | Where-Object { $_ })[-1])"
+    }
+    $path = '(?<![\w<])(?:[A-Za-z]:|~)[\\/][^\r\n",()]*?(?=\s\(|[\r\n",()]|\.?[ \t]*$)'
+    [regex]::Replace($Text, $path, $shorten, 'Multiline')
+}
+
+function Test-Redaction {
+    $sample = @(
+        "[FOUND] D:/Team X/Bob's tools/ucrt64 (PATH) has no g++ or OpenCV 5"
+        "  Found $env:USERPROFILE\My Projects\mingw64, which has g++ but no OpenCV 5."
+        "[OK]    MSYS2 UCRT64 toolchain: C:/msys64/ucrt64 (default MSYS2 folder) on $env:COMPUTERNAME"
+    ) -join "`n"
+    $clean = Protect-Text $sample
+    $leaked = @('Team X', "Bob's", 'My Projects', $env:USERNAME, $env:COMPUTERNAME) | Where-Object { $_ -and $clean.Contains($_) }
+    if ($leaked.Count -or -not $clean.Contains('C:/msys64/ucrt64') -or -not $clean.Contains('<folder>/mingw64')) {
+        Stop-WithError "The diagnostics report is not redacted correctly:`n$clean"
+    }
+    Write-Host 'OK       diagnostics reports hide user, computer and folder names'
+}
+
+function Test-NoPersonalPaths {
+    if ((& cmd /c 'git rev-parse --is-inside-work-tree 2>nul') -ne 'true') {
+        Write-Host 'SKIP     personal path check needs a git checkout'
+        return
+    }
+    $found = @(& git grep --cached -I -n -i -E '[a-z]:[\\/]+users[\\/]+[^\\/"]+|/hom[e]/[^/"]+/')
+    if ($found.Count) {
+        Stop-WithError "Files to be committed contain a personal folder path:`n$($found -join "`n")"
+    }
+    Write-Host 'OK       no personal folder paths in files to be committed'
 }
 
 function Complete-Diagnostics {
@@ -387,7 +420,6 @@ function Complete-Diagnostics {
 
     $lines = @(
         'OpenCV environment diagnostics'
-        "Date:       $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
         "Windows:    $([Environment]::OSVersion.VersionString)"
         "PowerShell: $($PSVersionTable.PSVersion)"
         ''
@@ -397,8 +429,7 @@ function Complete-Diagnostics {
     [void][IO.Directory]::CreateDirectory((Get-FullPath 'build'))
     [IO.File]::WriteAllText((Get-FullPath 'build/diagnostics.txt'), (Protect-Text ($lines -join "`r`n")) + "`r`n")
     Write-Host "`nReport for GitHub issues: build/diagnostics.txt"
-    Write-Host 'Your user name, home folder and computer name are removed. Read it before posting, because'
-    Write-Host 'other folder names you chose are kept.'
+    Write-Host 'Your user name, computer name and folder names are removed. Read it before posting anyway.'
 
     if (-not $script:failed) { Write-Host "`nReady: $Toolchain" -ForegroundColor Green }
     -not $script:failed
@@ -648,6 +679,8 @@ function Invoke-Verify {
     Write-Host 'OK       program names are checked'
     Test-Discovery
     Test-Settings
+    Test-Redaction
+    Test-NoPersonalPaths
 
     Write-Host "`nAll checks passed" -ForegroundColor Green
 }

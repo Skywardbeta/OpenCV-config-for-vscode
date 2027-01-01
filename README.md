@@ -28,7 +28,7 @@ Needs OpenCV 5. Tested with OpenCV 5.1.0, GCC 16.2 and GDB 18.1 from MSYS2.
 
 ### When something is wrong
 
-**1. Check setup** lists each part as `[OK]`, `[FOUND]`, `[WARN]` or `[FAIL]`, explains the cause, and says what to run. It also saves `build/diagnostics.txt` to attach to a GitHub issue. Your user name, home folder and computer name are removed; read it before posting, because other folder names are kept.
+**1. Check setup** lists each part as `[OK]`, `[FOUND]`, `[WARN]` or `[FAIL]`, explains the cause, and says what to run. It also saves `build/diagnostics.txt` to attach to a GitHub issue. Your user name, computer name and folder names are removed, but read it before posting. Never attach your own photos or webcam recordings; keep them in `captures/` or `recordings/`, which git ignores.
 
 The scripts find the toolchain by themselves. They try `opencv.toolchain`, the `OPENCV_TOOLCHAIN` variable, `C:\msys64`, the MSYS2 installer's record, Scoop, Chocolatey and `PATH`, and use the first complete one: g++, gdb, and the headers, libraries and DLLs for every module in `config/opencv-libs.txt` and Qt. Another compiler, such as a separate MinGW, can stay installed. The debugger reads only `opencv.toolchain`, so Check setup tells you if that setting needs changing.
 

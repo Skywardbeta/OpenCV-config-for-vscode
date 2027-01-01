@@ -7,6 +7,19 @@
 
 namespace cvi {
 
+namespace detail {
+
+inline std::string hideCredentials(const std::string& source) {
+    const auto scheme = source.find("://");
+    if (scheme == std::string::npos) return source;
+    const auto start = scheme + 3;
+    const auto at = source.find('@', start);
+    if (at == std::string::npos || source.find('/', start) < at) return source;
+    return source.substr(0, start) + "***" + source.substr(at);
+}
+
+}
+
 class Camera {
 public:
     explicit Camera(int index = 0) : live_(true), name_("camera " + std::to_string(index)) {
@@ -14,7 +27,8 @@ public:
         if (!capture_.open(index)) throw std::runtime_error("Cannot open " + name_);
     }
 
-    explicit Camera(const std::string& videoPath) : live_(false), name_("video " + videoPath) {
+    explicit Camera(const std::string& videoPath)
+        : live_(false), name_("video " + detail::hideCredentials(videoPath)) {
         if (!capture_.open(videoPath)) throw std::runtime_error("Cannot open " + name_);
         const double fps = capture_.get(cv::CAP_PROP_FPS);
         frameInterval_ = fps > 0 ? 1000 / fps : 0;

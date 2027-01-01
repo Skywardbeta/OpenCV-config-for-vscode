@@ -1,6 +1,5 @@
 {
     "opencv.toolchain": "C:/msys64/ucrt64",
-    "explorer.sortOrder": "modified",
     "[cpp]": {
         "editor.defaultFormatter": "ms-vscode.cpptools",
         "editor.formatOnSave": true
