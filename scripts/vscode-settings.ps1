@@ -52,14 +52,16 @@ function Set-VSCodeSetting([string]$Path, [string]$Key, [string]$Value) {
     $shape = Get-JsonShape "$original"
     if (-not $shape.Text.Trim()) {
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Path))
-        [IO.File]::WriteAllText($Path, "{`n    $entry`n}`n")
+        $kept = if ("$original".Trim()) { "$($original.TrimEnd())`n" } else { '' }
+        [IO.File]::WriteAllText($Path, "$kept{`n    $entry`n}`n")
     } else {
         try { [void](Read-JsoncFile $Path) } catch { return $false }
-        $pattern = '"' + [regex]::Escape($Key) + '"\s*:\s*(?:"(?:[^"\\]|\\.)*"|[^,}\s]+)'
+        $pattern = '"' + [regex]::Escape($Key) + '"\s*:\s*(?<value>"(?:[^"\\]|\\.)*"|[^,}\s]+)'
         $match = [regex]::Matches($shape.Text, $pattern) | Where-Object { $shape.Depth[$_.Index] -eq 1 } |
             Select-Object -First 1
         if ($match) {
-            $updated = $original.Substring(0, $match.Index) + $entry + $original.Substring($match.Index + $match.Length)
+            $old = $match.Groups['value']
+            $updated = $original.Substring(0, $old.Index) + (ConvertTo-Json $Value) + $original.Substring($old.Index + $old.Length)
         } else {
             $open = $shape.Text.IndexOf('{')
             $empty = $shape.Text.Substring($open + 1).Trim().StartsWith('}')

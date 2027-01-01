@@ -549,11 +549,12 @@ function New-FakeToolchain([string]$Folder, [string[]]$Files) {
     $path
 }
 
-function Test-Fallback([string]$Configured, [string]$ExpectedProblem) {
+function Test-Fallback([string]$Configured, [string]$ExpectedProblem, [string[]]$Mentions = @()) {
     $result = Find-Toolchain $Configured
     $first = $result.Candidates[0]
-    if ($first.Problem -notlike $ExpectedProblem) {
-        Stop-WithError "$Configured was reported as '$($first.Problem)', expected '$ExpectedProblem'."
+    $unmentioned = @($Mentions | Where-Object { ", $($first.Problem -replace '^is missing ', '')," -notlike "*, $_,*" })
+    if ($first.Problem -notlike $ExpectedProblem -or $unmentioned.Count) {
+        Stop-WithError "$Configured was reported as '$($first.Problem)', expected '$ExpectedProblem' naming $($Mentions -join ', ')."
     }
     if ($result.Selected.Path -ne $Toolchain -or $result.Selected.Source -ne 'OPENCV_TOOLCHAIN variable') {
         Stop-WithError "Discovery chose $($result.Selected.Path) ($($result.Selected.Source)) instead of OPENCV_TOOLCHAIN."
@@ -567,7 +568,7 @@ function Test-Discovery {
         Test-Fallback (New-FakeToolchain 'other-compiler' @('bin/g++.exe')) 'has g++ but no OpenCV 5'
         $partial = New-FakeToolchain 'partial' @('bin/g++.exe', 'bin/gdb.exe', 'include/opencv5/opencv2/',
             'lib/libopencv_core.dll.a', 'bin/Qt6Core5Compat.dll')
-        Test-Fallback $partial 'is missing opencv_highgui, *'
+        Test-Fallback $partial 'is missing *' @($modules | ForEach-Object { "opencv_$_" })
         Test-Fallback (Get-FullPath 'build/verify/missing') 'does not exist'
     } finally {
         $env:OPENCV_TOOLCHAIN = $saved
@@ -582,7 +583,9 @@ function Test-Settings {
         @("{`n    // note`n    `"opencv.toolchain`": `"C:/old`",`n    `"a`": `"x//y`",`n}`n", '// note'),
         @("{`n    `"[cpp]`": { `"opencv.toolchain`": `"inner`" }`n}`n", '"inner"'),
         @('{}', ''),
-        @('', '')
+        @('', ''),
+        @("// only a comment`n/* and another */`n", "// only a comment`n/* and another */"),
+        @("{`n    `"opencv.toolchain`" /* a */ : // b`n        `"C:/old`"`n}`n", "`"opencv.toolchain`" /* a */ : // b")
     )
     for ($i = 0; $i -lt $cases.Count; $i++) {
         $file = "$folder/$i.json"
